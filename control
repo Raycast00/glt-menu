@@ -1,0 +1,9 @@
+Package: com.example.gltmenu
+Name: GLT Menu
+Version: 0.0.1
+Architecture: iphoneos-arm
+Description: UIKit GLT menu reconstruction
+Maintainer: you
+Author: you
+Section: Tweaks
+Depends: firmware (>= 13.0), mobilesubstrate

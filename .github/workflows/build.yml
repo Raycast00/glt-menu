@@ -1,0 +1,47 @@
+name: Build GLTMenu
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos
+        run: |
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure ldid is available
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ldid || true
+          command -v ldid || echo "ldid not found; Theos may use its bundled signer"
+
+      - name: Build package
+        run: make package FINALPACKAGE=1
+
+      - name: Collect dylibs
+        run: |
+          mkdir -p artifacts
+          find .theos -name 'GLTMenu.dylib' -exec cp -v {} artifacts/ \;
+
+      - name: Upload deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLTMenu-deb
+          path: packages/*.deb
+          if-no-files-found: warn
+
+      - name: Upload dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLTMenu-dylib
+          path: artifacts/*.dylib
+          if-no-files-found: warn
