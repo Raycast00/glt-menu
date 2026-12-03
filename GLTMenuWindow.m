@@ -305,6 +305,9 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
         return;
     }
     self.sceneRetryCount = 0;
+    if (self.windowScene) {
+        self.frame = self.windowScene.coordinateSpace.bounds;
+    }
     self.previousKeyWindow = [self applicationWindow];
     self.hidden = NO;
     [self makeKeyAndVisible];
