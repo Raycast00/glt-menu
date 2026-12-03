@@ -1,0 +1,6 @@
+*.dylib
+*.o
+.DS_Store
+build/
+DerivedData/
+xcuserdata/

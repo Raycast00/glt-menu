@@ -1,144 +1,113 @@
-# Building GLTMenu as a dylib
+# Building for Sideloadly (no Theos)
 
-GLT is normal UIKit/Objective-C. It is not a standalone app and not an ImGui
-style render loop. Build it as an injected dylib, exactly like your Synapse
-dylib: the only differences are ARC, UIKit/QuartzCore, and a main-thread entry
-point.
+GLT is a plain UIKit/Objective-C dylib. Theos is only one way to compile it.
+Sideloadly accepts a normal `.dylib`, so the build can be done with Apple's
+clang directly. Because Windows does not have Apple's iOS SDK/linker, use a
+GitHub Actions **macOS** runner. No Theos, no WSL, no jailbreak.
 
-## The important part: an entry point
+## Build with GitHub Actions
 
-A dylib only defines classes. Nothing appears until something calls:
+The repo contains:
+
+- `build-dylib.sh` — direct `xcrun clang` build
+- `.github/workflows/build.yml` — macOS runner
+
+Push the folder to GitHub, open **Actions**, run **Build GLTMenu dylib**, and
+download the `GLTMenu-dylib` artifact.
+
+The artifact is `GLTMenu.dylib`, built for:
+
+- architecture: `arm64`
+- minimum iOS: `15.0`
+- frameworks: UIKit, Foundation, QuartzCore
+- ARC enabled
+- ad-hoc signed with `codesign -`
+
+Sideloadly re-signs it with your Apple ID certificate during injection.
+
+## Inject with Sideloadly
+
+1. Download `GLTMenu.dylib` from the workflow artifact.
+2. Open Sideloadly and load your IPA.
+3. Open the injection options / tweak injection section.
+4. Add `GLTMenu.dylib`.
+5. Sideload the app with your Apple ID.
+6. On iOS 16+, enable **Settings > Privacy & Security > Developer Mode**.
+7. Trust your developer profile under **Settings > General > VPN & Device
+   Management**.
+
+Sideloadly supports `.dylib`, `.deb`, `.framework`, and `.bundle` injection on
+non-jailbroken devices. This dylib does **not** depend on Cydia Substrate,
+Substitute, or jailbreak-only APIs, which is what you want for a sideloaded
+IPA.
+
+Use a decrypted IPA. An App Store-encrypted IPA will crash after injection
+because its main binary cannot be modified/loaded correctly.
+
+## What runs when the app launches
+
+`GLTMenuBootstrap.m` exports:
 
 ```objc
+void GLTMenuStart(void);
+```
+
+and has a constructor that calls it about 2 seconds after injection. It builds
+the demo menu and shows it.
+
+Replace the demo categories in `GLTMenuBootstrap.m` with your real menu. If you
+want to open it from your own button/loader, remove the constructor at the
+bottom of the file and call `GLTMenuStart()` yourself.
+
+From C++/ImGui code:
+
+```cpp
+extern "C" void GLTMenuStart(void);
 GLTMenuStart();
 ```
 
-or:
+`GLTMenuStart()` dispatches to the main queue if needed.
 
-```objc
-[[GLTMenuWindow shared] show];
-```
+## Local macOS build
 
-`GLTMenuBootstrap.m` provides `GLTMenuStart()`, builds a small demo menu, and
-auto-shows it 2 seconds after injection. Replace the demo categories with your
-real menu, or remove the constructor and call `GLTMenuStart()` from your own
-loader/button.
-
-`GLTMenuStart()` is safe to call from a C++/ImGui thread; it dispatches to the
-main queue itself.
-
-## Option 1: GitHub Actions + Theos (recommended)
-
-The repo already contains:
-
-- `Makefile` — Theos tweak/dylib target
-- `control` — package metadata
-- `GLTMenu.plist` — process filter (currently `laserx`)
-- `GLTMenuBootstrap.m` — dylib constructor + demo menu
-- `.github/workflows/build.yml` — Ubuntu + Theos build
-
-Push the folder to GitHub and run the `Build GLTMenu` workflow. It produces:
-
-- `packages/*.deb`
-- `GLTMenu.dylib` artifact
-
-If your target executable is not named `laserx`, edit `GLTMenu.plist`:
-
-```plist
-{
-    Filter = {
-        Executables = (
-            "YourAppExecutable"
-        );
-    };
-}
-```
-
-### Local Theos build
+If you have a Mac:
 
 ```bash
-export THEOS=$HOME/theos
-make package FINALPACKAGE=1
+chmod +x build-dylib.sh
+./build-dylib.sh
 ```
 
-The dylib is somewhere under `.theos/`; find it with:
+This produces `GLTMenu.dylib` in the project folder.
+
+## Manual clang command
 
 ```bash
-find .theos -name 'GLTMenu.dylib'
-```
+SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 
-`make package` also stages it under `.theos/_/` and builds the `.deb`.
-
-Requirements: Theos, an iPhoneOS SDK in `$THEOS/sdks`, `ldid`, and a clang
-that can target iOS. The GitHub workflow installs all of these.
-
-## Option 2: Plain clang on macOS
-
-If you have a Mac, you do not need Theos just to produce the dylib:
-
-```bash
 xcrun --sdk iphoneos clang \
+  -isysroot "$SDK" \
   -arch arm64 \
   -dynamiclib \
   -fobjc-arc \
-  -fmodules \
-  -miphoneos-version-min=13.0 \
+  -miphoneos-version-min=15.0 \
+  -install_name "@executable_path/GLTMenu.dylib" \
   -framework UIKit -framework Foundation -framework QuartzCore \
   GLTTheme.m GLTButton.m GLTSwitch.m GLTSlider.m \
   GLTMenuButton.m GLTMenuSection.m GLTMenuWindow.m GLTMenuBootstrap.m \
   -o GLTMenu.dylib
 
-ldid -S GLTMenu.dylib
+codesign --force --sign - GLTMenu.dylib
 ```
 
-For arm64e devices add `-arch arm64e` (and a matching clang), or build through
-Theos which handles both slices.
+## Notes
 
-## Option 3: Add it to your existing Synapse target
-
-If Synapse already injects correctly, this avoids a second dylib:
-
-1. Copy the `GLT*.h` / `GLT*.m` files into the Synapse source tree.
-2. Add them to `Synapse_FILES` in the Synapse Makefile.
-3. Add `UIKit` and `QuartzCore` to `Synapse_FRAMEWORKS`.
-4. Make sure the target is built with ARC (`-fobjc-arc`).
-5. Call `GLTMenuStart()` from your menu-open code, or keep
-   `GLTMenuBootstrap.m` as the auto-show entry.
-
-If your Synapse target is **not** ARC, do not mix these files into it. Build
-GLT as its own ARC dylib and load it alongside Synapse instead. Mixing ARC and
-manual retain/release in one link unit is asking for crashes.
-
-## Injection
-
-A `.dylib` is not executable on its own. Load it into the target app the same
-way you load Synapse:
-
-- your existing injector/loader
-- `DYLD_INSERT_LIBRARIES` (colon-separated if adding both dylibs)
-- `dlopen("/path/to/GLTMenu.dylib", RTLD_NOW)` from Synapse, followed by
-  `dlsym` for `GLTMenuStart` if you removed the constructor
-
-The process must be a UIKit app process. Do not load this into a daemon or a
-non-UI command-line process.
-
-## Architecture / signing
-
-- Minimum iOS: **13.0** (the code uses `UIWindowScene`,
-  `kCACornerCurveContinuous`, and rounded font descriptors).
-- Architectures: `arm64`, optionally `arm64e`.
-- Jailbroken installs need at least a pseudo-signature:
-  `ldid -S GLTMenu.dylib` or `codesign --force --sign - GLTMenu.dylib`.
-  Theos does this automatically.
-- On a non-jailbroken app, library validation will reject the dylib regardless
-  of how it is compiled.
-
-## Common mistakes
-
-- Building a `.dylib` but never calling `GLTMenuStart()` / `show`.
-- Calling UIKit from a render thread — use the main queue.
-- Forgetting `-fobjc-arc`.
-- Forgetting `QuartzCore` (layer corner curves / CALayer symbols).
-- Setting `TARGET` below iOS 13.
-- Filtering the tweak to the wrong executable name, so Theos installs it but
-  it never loads.
+- `-fobjc-arc` is required. Do not compile these files as manual
+  retain/release.
+- The deployment target is iOS 15 because current Xcode SDKs no longer
+  accept targets below 15. The code itself only needs iOS 13 APIs.
+- Keep the dylib `arm64`; sideloaded App Store apps are arm64 even on arm64e
+  hardware.
+- If Sideloadly reports a jailbreak-only dylib crash, make sure you injected
+  this plain dylib and not a Theos-built tweak that links substrate.
+- If the app fails to launch after injection, remove the dylib and confirm the
+  IPA launches normally first. Then check the Sideloadly install log.

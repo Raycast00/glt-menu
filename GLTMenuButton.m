@@ -60,7 +60,13 @@ static UIViewController *GLTTopViewController(void) {
     row.preferencesKey = key;
     row.onToggle = onToggle;
     row.onMenuTap = onMenuTap;
-    row.on = initialValue;
+
+    BOOL initial = initialValue;
+    if (key.length) {
+        NSNumber *stored = [[NSUserDefaults standardUserDefaults] objectForKey:key];
+        if ([stored isKindOfClass:[NSNumber class]]) initial = stored.boolValue;
+    }
+    row.on = initial;
     return row;
 }
 

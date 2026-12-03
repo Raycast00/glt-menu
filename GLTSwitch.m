@@ -53,6 +53,16 @@
     [self addSubview:_thumbView];
 }
 
+- (void)setPreferencesKey:(NSString *)preferencesKey {
+    _preferencesKey = [preferencesKey copy];
+    if (_preferencesKey.length) {
+        NSNumber *stored = [[NSUserDefaults standardUserDefaults] objectForKey:_preferencesKey];
+        if ([stored isKindOfClass:[NSNumber class]]) {
+            [self setOn:stored.boolValue animated:NO];
+        }
+    }
+}
+
 - (CGSize)intrinsicContentSize {
     return CGSizeMake(42.0, 26.0);
 }
@@ -104,6 +114,9 @@
 - (void)tapped {
     if (!self.isEnabled) return;
     [self setOn:!self.isOn animated:YES];
+    if (self.preferencesKey.length) {
+        [[NSUserDefaults standardUserDefaults] setBool:self.isOn forKey:self.preferencesKey];
+    }
     if (self.onToggle) self.onToggle(self.isOn);
     [self sendActionsForControlEvents:UIControlEventValueChanged];
 }
@@ -142,7 +155,13 @@
     sw.title = title;
     sw.preferencesKey = key;
     sw.defaultValue = defaultValue;
-    sw.on = defaultValue;
+
+    BOOL initial = defaultValue;
+    if (key.length) {
+        NSNumber *stored = [[NSUserDefaults standardUserDefaults] objectForKey:key];
+        if ([stored isKindOfClass:[NSNumber class]]) initial = stored.boolValue;
+    }
+    sw.on = initial;
     return sw;
 }
 

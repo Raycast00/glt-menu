@@ -9,6 +9,7 @@
 @property (nonatomic, readwrite) UIView *fillView;
 @property (nonatomic, readwrite) UIView *thumbView;
 @property (nonatomic, assign) BOOL dragging;
+@property (nonatomic, assign) BOOL fillColorCustomized;
 @end
 
 @implementation GLTSlider
@@ -44,6 +45,7 @@
     _accentColor = [GLTTheme accentColor];
     _fillColor = _accentColor;
     _thumbColor = [UIColor whiteColor];
+    _fillColorCustomized = NO;
 }
 
 - (void)setupUI {
@@ -104,6 +106,7 @@
 
 - (void)setFillColor:(UIColor *)fillColor {
     _fillColor = fillColor;
+    _fillColorCustomized = YES;
     self.fillView.backgroundColor = fillColor;
 }
 
@@ -114,7 +117,7 @@
 
 - (void)setAccentColor:(UIColor *)accentColor {
     _accentColor = accentColor;
-    if (!_fillColor || CGColorEqualToColor(_fillColor.CGColor, [GLTTheme accentColor].CGColor)) {
+    if (!self.fillColorCustomized) {
         _fillColor = accentColor;
         self.fillView.backgroundColor = accentColor;
     }

@@ -57,15 +57,16 @@ and the skin/script plumbing in `GLTMenuWindow`.
 | `GLTMenuSection.h/.m` | `GLTMenuSection` |
 | `GLTMenuWindow.h/.m` | `GLTMenuWindow` |
 | `GLTMenuBootstrap.h/.m` | dylib entry point + demo menu |
-| `Makefile`, `control`, `GLTMenu.plist` | Theos build/package |
-| `.github/workflows/build.yml` | GitHub Actions build |
+| `build-dylib.sh` | direct Xcode/clang dylib build |
+| `.github/workflows/build.yml` | GitHub Actions macOS build |
 
 ## Build
 
-See `BUILD.md`. Short version: it is a normal injected UIKit dylib, built with
-Theos or clang, with `-fobjc-arc` and `UIKit`/`QuartzCore`. A dylib only shows
-something after `GLTMenuStart()` / `[[GLTMenuWindow shared] show]` is called on
-the main thread.
+See `BUILD.md`. Short version: it is a plain injected UIKit dylib built with
+Apple's clang (`-fobjc-arc`, `UIKit`/`QuartzCore`), then injected with
+Sideloadly. No Theos or jailbreak required. The dylib only shows something
+after `GLTMenuStart()` / `[[GLTMenuWindow shared] show]` is called on the main
+thread.
 
 ## Usage
 
@@ -98,7 +99,7 @@ Layout inside a page is left to the caller; this drop uses a vertical stack with
 
 ## Notes
 
-- iOS 13+, ARC, UIKit only.
+- iOS 15+ deployment target (current Xcode minimum), ARC, UIKit only.
 - API names and metrics come from the binary; colors are approximated from the
   dark translucent/glass style (blur backdrop, 5–6% white cards, 7% separators).
 - The original uses many more animations (card rim, chevron rotation, slider

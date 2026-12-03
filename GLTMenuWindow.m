@@ -35,6 +35,8 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
 @property (nonatomic, strong) NSMutableArray<UIButton *> *categoryButtons;
 @property (nonatomic, assign) NSInteger selectedIndex;
 @property (nonatomic, strong) UIStackView *currentStack;
+@property (nonatomic, weak) UIWindow *previousKeyWindow;
+@property (nonatomic, assign) NSInteger sceneRetryCount;
 @end
 
 @implementation GLTMenuWindow
@@ -60,12 +62,19 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
 
 - (void)attachToActiveScene {
     if (@available(iOS 13.0, *)) {
+        UIWindowScene *activeScene = nil;
+        UIWindowScene *fallbackScene = nil;
         for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-            if ([scene isKindOfClass:[UIWindowScene class]]) {
-                self.windowScene = (UIWindowScene *)scene;
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+            if (!fallbackScene) fallbackScene = windowScene;
+            if (windowScene.activationState == UISceneActivationStateForegroundActive) {
+                activeScene = windowScene;
                 break;
             }
         }
+        UIWindowScene *chosen = activeScene ?: fallbackScene;
+        if (chosen) self.windowScene = chosen;
     }
 }
 
@@ -75,6 +84,7 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
     _categories = [NSMutableArray array];
     _categoryButtons = [NSMutableArray array];
     _selectedIndex = 0;
+    _sceneRetryCount = 0;
 
     self.windowLevel = UIWindowLevelAlert + 1.0;
     self.backgroundColor = [UIColor clearColor];
@@ -177,10 +187,19 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
     _accentColor = accentColor;
     [GLTTheme setAccentColor:accentColor];
     [self reloadCategorySelection];
-    for (GLTMenuSection *section in self.currentStack.arrangedSubviews) {
-        if (![section isKindOfClass:[GLTMenuSection class]]) continue;
+    for (GLTMenuCategory *category in self.categories) {
+        if ([category.cachedPage isKindOfClass:[UIStackView class]]) {
+            [self applyAccentColorToStack:(UIStackView *)category.cachedPage];
+        }
+    }
+}
+
+- (void)applyAccentColorToStack:(UIStackView *)stack {
+    for (UIView *view in stack.arrangedSubviews) {
+        if (![view isKindOfClass:[GLTMenuSection class]]) continue;
+        GLTMenuSection *section = (GLTMenuSection *)view;
         for (GLTMenuButton *row in section.buttons) {
-            row.accentColor = accentColor;
+            row.accentColor = self.accentColor;
         }
     }
 }
@@ -231,19 +250,27 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
 
 - (void)selectCategoryAtIndex:(NSInteger)index {
     if (index < 0 || index >= (NSInteger)self.categories.count) return;
+    if (index == self.selectedIndex && self.currentStack != nil) {
+        [self reloadCategorySelection];
+        return;
+    }
     self.selectedIndex = index;
     [self reloadCategorySelection];
 
     GLTMenuCategory *category = self.categories[index];
     [self.currentStack removeFromSuperview];
 
-    UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectZero];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 10.0;
-    stack.alignment = UIStackViewAlignmentFill;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    UIStackView *stack = (UIStackView *)category.cachedPage;
+    if (!stack) {
+        stack = [[UIStackView alloc] initWithFrame:CGRectZero];
+        stack.axis = UILayoutConstraintAxisVertical;
+        stack.spacing = 10.0;
+        stack.alignment = UIStackViewAlignmentFill;
+        stack.translatesAutoresizingMaskIntoConstraints = NO;
+        if (category.build) category.build(stack);
+        category.cachedPage = stack;
+    }
 
-    if (category.build) category.build(stack);
     [self.contentScrollView addSubview:stack];
     self.currentStack = stack;
 
@@ -255,17 +282,30 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
         [stack.topAnchor constraintEqualToAnchor:contentGuide.topAnchor constant:10.0],
         [stack.bottomAnchor constraintEqualToAnchor:contentGuide.bottomAnchor constant:-12.0],
     ]];
+    [self applyAccentColorToStack:stack];
     self.contentScrollView.contentOffset = CGPointZero;
 }
 
 #pragma mark - Visibility
 
 - (void)show {
-    if (self.windowScene == nil) [self attachToActiveScene];
     if (!self.hidden && self.alpha >= 0.999) {
         [self bringToFront];
         return;
     }
+    if (self.windowScene == nil) [self attachToActiveScene];
+    if (self.windowScene == nil) {
+        if (self.sceneRetryCount >= 20) return;
+        self.sceneRetryCount += 1;
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [weakSelf show];
+        });
+        return;
+    }
+    self.sceneRetryCount = 0;
+    self.previousKeyWindow = [self applicationWindow];
     self.hidden = NO;
     [self makeKeyAndVisible];
     self.panelView.transform = CGAffineTransformMakeScale([GLTTheme scale] * 0.92, [GLTTheme scale] * 0.92);
@@ -279,6 +319,18 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
     } completion:nil];
 }
 
+- (UIWindow *)applicationWindow {
+    if (@available(iOS 13.0, *)) {
+        for (UIWindow *window in self.windowScene.windows) {
+            if (window != self && !window.hidden && window.alpha > 0.01) {
+                return window;
+            }
+        }
+    }
+    UIWindow *keyWindow = UIApplication.sharedApplication.keyWindow;
+    return keyWindow != self ? keyWindow : nil;
+}
+
 - (void)hide {
     if (self.hidden) return;
     [UIView animateWithDuration:0.2 delay:0
@@ -287,7 +339,12 @@ static const CGFloat kGLTCategoryButtonTop = 44.0;
         self.alpha = 0.0;
         self.panelView.transform = CGAffineTransformMakeScale([GLTTheme scale] * 0.92, [GLTTheme scale] * 0.92);
     } completion:^(BOOL finished) {
-        if (self.alpha <= 0.01) self.hidden = YES;
+        if (self.alpha <= 0.01) {
+            self.hidden = YES;
+            UIWindow *previous = self.previousKeyWindow;
+            if (previous && !previous.hidden) [previous makeKeyWindow];
+            self.previousKeyWindow = nil;
+        }
     }];
 }
 
