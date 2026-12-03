@@ -97,6 +97,15 @@ menu.menuTitle = @"LASERX";
 Layout inside a page is left to the caller; this drop uses a vertical stack with
 10 pt gaps and 14 pt horizontal insets.
 
+## How the original hooks the game
+
+The UI classes here are only the menu. The original `laserx` embeds Frida Gum +
+QuickJS and hooks game functions in-process with `Interceptor.attach`, using an
+ARM64 trampoline and the iOS code-signing workarounds (substrated/Dopamine on
+jailbroken devices, signed `GumCodeSegment` remap otherwise). See
+[`HOOKS.md`](HOOKS.md) for the symbol-level analysis and what is/isn't possible
+on iOS 26.
+
 ## Notes
 
 - iOS 15+ deployment target (current Xcode minimum), ARC, UIKit only.
