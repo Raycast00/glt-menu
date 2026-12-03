@@ -12,6 +12,7 @@ xcrun --sdk iphoneos clang \
   -dynamiclib \
   -fobjc-arc \
   -miphoneos-version-min=15.0 \
+  -ferror-limit=100 \
   -install_name "@executable_path/GLTMenu.dylib" \
   -Wl,-headerpad_max_install_names \
   -framework UIKit \
