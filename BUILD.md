@@ -19,7 +19,7 @@ The artifact is `GLTMenu.dylib`, built for:
 
 - architecture: `arm64`
 - minimum iOS: `15.0`
-- frameworks: UIKit, Foundation, QuartzCore
+- frameworks: UIKit, Foundation, QuartzCore, CoreGraphics
 - ARC enabled
 - ad-hoc signed with `codesign -`
 
@@ -92,6 +92,7 @@ xcrun --sdk iphoneos clang \
   -miphoneos-version-min=15.0 \
   -install_name "@executable_path/GLTMenu.dylib" \
   -framework UIKit -framework Foundation -framework QuartzCore \
+  -framework CoreGraphics \
   GLTTheme.m GLTButton.m GLTSwitch.m GLTSlider.m \
   GLTMenuButton.m GLTMenuSection.m GLTMenuWindow.m GLTMenuBootstrap.m \
   -o GLTMenu.dylib

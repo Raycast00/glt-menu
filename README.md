@@ -63,7 +63,7 @@ and the skin/script plumbing in `GLTMenuWindow`.
 ## Build
 
 See `BUILD.md`. Short version: it is a plain injected UIKit dylib built with
-Apple's clang (`-fobjc-arc`, `UIKit`/`QuartzCore`), then injected with
+Apple's clang (`-fobjc-arc`, `UIKit`/`QuartzCore`/`CoreGraphics`), then injected with
 Sideloadly. No Theos or jailbreak required. The dylib only shows something
 after `GLTMenuStart()` / `[[GLTMenuWindow shared] show]` is called on the main
 thread.

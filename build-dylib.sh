@@ -18,6 +18,7 @@ xcrun --sdk iphoneos clang \
   -framework UIKit \
   -framework Foundation \
   -framework QuartzCore \
+  -framework CoreGraphics \
   GLTTheme.m \
   GLTButton.m \
   GLTSwitch.m \
